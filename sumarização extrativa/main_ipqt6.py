@@ -1,7 +1,9 @@
 import sys
 import os
+import torch
+from shifand.shift_and import shift_and
 from PyQt6.QtWidgets import (
-    QApplication, QWidget, QVBoxLayout, QHBoxLayout, 
+    QApplication, QLineEdit, QWidget, QVBoxLayout, QHBoxLayout, 
     QPushButton, QFileDialog, QTextEdit, QLabel, QFrame,
     QMessageBox 
 )
@@ -83,7 +85,7 @@ class SumarizadorApp(QWidget):
     def setup_ui(self):
         main_layout = QVBoxLayout(self)
         control_layout = QHBoxLayout()
-        
+
         self.select_button = QPushButton("1. Selecionar Arquivo PDF")
         self.select_button.clicked.connect(self.select_file)
         control_layout.addWidget(self.select_button)
@@ -120,9 +122,58 @@ class SumarizadorApp(QWidget):
         self.summary_text_editor.setReadOnly(True)
         summary_layout.addWidget(self.summary_text_editor)
         display_layout.addLayout(summary_layout)
+
+             
+        self.search_input = QLineEdit()
+        self.search_input.setPlaceholderText("Buscar padrão (Case Sensitive)...")
+        self.search_input.setEnabled(False)
+        self.search_input.textChanged.connect(self.executar_highlight) 
+        control_layout.addWidget(self.search_input)
+
+  
+        self.aviso_caps = QLabel("⚠️ Diferencia Maiúsculas")
+        self.aviso_caps.setStyleSheet("color: red; font-size: 10px;")
+        control_layout.addWidget(self.aviso_caps)
         
         main_layout.addLayout(display_layout)
-        
+    def executar_highlight(self):
+        padrao = self.search_input.text()
+        texto_sumarizado = self.summary_text_editor.toPlainText()
+        texto_bruto = self.raw_text_editor.toPlainText()
+        if not padrao or not texto_sumarizado and not texto_bruto:
+
+            self.summary_text_editor.setPlainText(texto_sumarizado)
+            self.raw_text_editor.setPlainText(texto_bruto)
+            return
+
+
+        resultado = shift_and(texto_sumarizado, padrao)
+        resultado_bruto = shift_and(texto_bruto, padrao)
+
+        if isinstance(resultado, list) and isinstance(resultado_bruto, list):
+            html_contudo = texto_sumarizado
+            html_bruto = texto_bruto
+            for inicio, fim in reversed(resultado):
+                antes = html_contudo[:inicio]
+                termo = html_contudo[inicio:fim]
+                depois = html_contudo[fim:]
+                html_contudo = f"{antes}<span style='background-color: yellow;'>{termo}</span>{depois}"
+            
+            self.summary_text_editor.setHtml(
+            f"<div style='white-space: pre-wrap; font-family: Arial;'>{html_contudo}</div>"
+        )
+            for inicio, fim in reversed(resultado_bruto):
+                antes = html_bruto[:inicio]
+                termo = html_bruto[inicio:fim]
+                depois = html_bruto[fim:]
+                html_bruto = f"{antes}<span style='background-color: yellow;'>{termo}</span>{depois}"
+            self.raw_text_editor.setHtml(
+            f"<div style='white-space: pre-wrap; font-family: Arial;'>{html_bruto}</div>"
+        )
+        else:
+            self.summary_text_editor.setPlainText(texto_sumarizado)
+            self.raw_text_editor.setPlainText(texto_bruto)
+
     def select_file(self):
         file_name, _ = QFileDialog.getOpenFileName(
             self, 
@@ -143,7 +194,7 @@ class SumarizadorApp(QWidget):
         self.raw_text_editor.setText(doc_text)
         self.summary_text_editor.setText(string_final)
         self.start_button.setEnabled(True)
-        
+        self.search_input.setEnabled(True)
     def handle_error(self, message):
         QMessageBox.critical(self, "Erro de Processamento", message)
         self.raw_text_editor.setText(f"Processamento falhou. Verifique os logs.")
